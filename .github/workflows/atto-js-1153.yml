@@ -12,13 +12,16 @@ jobs:
       - name: Verify exact public compiler
         run: |
           git init compiler
-          GIT_TERMINAL_PROMPT=0 git -C compiler -c credential.helper= fetch --no-tags --depth=1 https://github.com/atto-lang/atto-source.js.git 9ba4b6e173965283798e362c44ea3efa3a1b4105
+          GIT_TERMINAL_PROMPT=0 git -C compiler -c credential.helper= fetch --no-tags --depth=1 https://github.com/atto-lang/atto-source.js.git ba673ef79ccf893799cc550d9e5786873da7ce2d
           git -C compiler checkout --detach FETCH_HEAD
-          test "$(git -C compiler rev-parse HEAD)" = 9ba4b6e173965283798e362c44ea3efa3a1b4105
-          test "$(git -C compiler rev-parse HEAD^{tree})" = 004b76eefbd926e58b9ec365ea479df730596092
+          test "$(git -C compiler rev-parse HEAD)" = ba673ef79ccf893799cc550d9e5786873da7ce2d
+          test "$(git -C compiler rev-parse HEAD^{tree})" = 3003181320c774a546c4e589e66b19412c633d8d
       - name: Real generated actor guest and current-main parking checks
         working-directory: compiler
         run: node --test tests/actor-attached-state-parity.test.mjs tests/typed-actor-receives.test.mjs tests/actor-state-borrow-denial.test.mjs tests/runtime-parking-effects.test.mjs
       - name: Full current-head suite
         working-directory: compiler
         run: node --test tests/*.test.mjs
+      - name: Actual retirement observer mutation gate
+        working-directory: compiler
+        run: node verification/retirement-observer-mutations.mjs js
