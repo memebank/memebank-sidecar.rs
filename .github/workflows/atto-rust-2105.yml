@@ -12,14 +12,14 @@ jobs:
       - name: Verify exact public source
         run: |
           git init compiler
-          GIT_TERMINAL_PROMPT=0 git -C compiler -c credential.helper= fetch --depth=1 https://github.com/atto-lang/atto-source.rs.git 930b55d6beabc6c674e36831b01478592b1d4912
+          GIT_TERMINAL_PROMPT=0 git -C compiler -c credential.helper= fetch --depth=1 https://github.com/atto-lang/atto-source.rs.git 55e8fd3c847adb4a849f60663561cafdbdea2aff
           git -C compiler checkout --detach FETCH_HEAD
-          test "$(git -C compiler rev-parse HEAD)" = 930b55d6beabc6c674e36831b01478592b1d4912
-          test "$(git -C compiler rev-parse HEAD^{tree})" = 91f902eab81d8b1c2c6a027fc0d801bd22b0169c
+          test "$(git -C compiler rev-parse HEAD)" = 55e8fd3c847adb4a849f60663561cafdbdea2aff
+          test "$(git -C compiler rev-parse HEAD^{tree})" = 7d9bfd3b89cf96a9ce614940f586d355412551b8
       - name: Focused real compiler regression
         working-directory: compiler
         run: cargo test --locked --offline --test actor_implements_mtd_runtime --test receiver_constructors_state --test actor_memory_contract
-      - name: Build actual CLI and execute both compiled guests
+      - name: Build actual CLI and compare compiled artifacts
         working-directory: compiler
         shell: bash
         run: |
@@ -36,3 +36,6 @@ jobs:
           target/debug/attoc /tmp/marked.atto -o /tmp/marked.wasm
           cmp /tmp/bare.wasm /tmp/marked.wasm
           echo IDENTICAL_GUEST_ARTIFACTS
+      - name: Execute actual guests and source mutation
+        working-directory: compiler
+        run: ATTOC="$PWD/target/debug/attoc" node --test tests/inline-receive-mtd-guest.test.mjs
