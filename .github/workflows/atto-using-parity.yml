@@ -1,0 +1,278 @@
+name: Atto scoped resource public compiler differential
+on:
+  push:
+    branches: [ci/atto-using-layout-compiler-parity-20261213]
+permissions:
+  contents: read
+jobs:
+  formal-exact:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Public source identity and formatter build
+        shell: bash
+        run: |
+          set -euo pipefail
+          export GIT_TERMINAL_PROMPT=0
+          git init formatter
+          git -C formatter -c credential.helper= fetch --no-tags --depth=1 https://github.com/atto-lang/atto-format.rs.git fc0c026c81ca4926d85de5582cbc0723534bb6f2
+          git -C formatter checkout --detach FETCH_HEAD
+          test "$(git -C formatter rev-parse HEAD)" = fc0c026c81ca4926d85de5582cbc0723534bb6f2
+          test "$(git -C formatter rev-parse HEAD^{tree})" = 0679c755a97cdca11e1f942da4dda5e5399a0a46
+          test -z "$(git -C formatter status --porcelain)"
+          echo "PINNED atto-format.rs fc0c026c81ca4926d85de5582cbc0723534bb6f2 0679c755a97cdca11e1f942da4dda5e5399a0a46"
+          cargo build --manifest-path formatter/cli/Cargo.toml --locked --offline --bin atto-format
+          mkdir -p cases
+          cat > cases/original.atto <<'ATTO'
+          pub fnc main() -> int {
+              using telemetry.span("outer") as outer {
+                  using telemetry.span("inner") as inner {
+                      return 43;
+                  }
+              }
+              return 1;
+          }
+          ATTO
+          formatter/cli/target/debug/atto-format --stdout cases/original.atto > cases/formatted.atto
+          formatter/cli/target/debug/atto-format --check cases/formatted.atto
+          python3 - <<'PY'
+          from pathlib import Path
+          a = Path('cases/original.atto').read_text()
+          b = Path('cases/formatted.atto').read_text()
+          assert a != b
+          assert [s.strip() for s in a.splitlines()] == [s.strip() for s in b.splitlines()]
+          assert [len(s)-len(s.lstrip()) for s in b.splitlines()] == [0,2,3,4,3,2,2,0]
+          print('LAYOUT_TOKEN_LINES_IDENTICAL')
+          PY
+          cat cases/formatted.atto
+      - name: Formal and full regression exact new commit
+        working-directory: formatter
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends z3
+          python3 formal/check-using-indentation.py
+          cargo test --locked --offline --all-targets
+          node --test tests/*.test.mjs
+  rust-wasm:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Public source identity and formatter build
+        shell: bash
+        run: |
+          set -euo pipefail
+          export GIT_TERMINAL_PROMPT=0
+          git init formatter
+          git -C formatter -c credential.helper= fetch --no-tags --depth=1 https://github.com/atto-lang/atto-format.rs.git fc0c026c81ca4926d85de5582cbc0723534bb6f2
+          git -C formatter checkout --detach FETCH_HEAD
+          test "$(git -C formatter rev-parse HEAD)" = fc0c026c81ca4926d85de5582cbc0723534bb6f2
+          test "$(git -C formatter rev-parse HEAD^{tree})" = 0679c755a97cdca11e1f942da4dda5e5399a0a46
+          test -z "$(git -C formatter status --porcelain)"
+          echo "PINNED atto-format.rs fc0c026c81ca4926d85de5582cbc0723534bb6f2 0679c755a97cdca11e1f942da4dda5e5399a0a46"
+          cargo build --manifest-path formatter/cli/Cargo.toml --locked --offline --bin atto-format
+          mkdir -p cases
+          cat > cases/original.atto <<'ATTO'
+          pub fnc main() -> int {
+              using telemetry.span("outer") as outer {
+                  using telemetry.span("inner") as inner {
+                      return 43;
+                  }
+              }
+              return 1;
+          }
+          ATTO
+          formatter/cli/target/debug/atto-format --stdout cases/original.atto > cases/formatted.atto
+          formatter/cli/target/debug/atto-format --check cases/formatted.atto
+          python3 - <<'PY'
+          from pathlib import Path
+          a = Path('cases/original.atto').read_text()
+          b = Path('cases/formatted.atto').read_text()
+          assert a != b
+          assert [s.strip() for s in a.splitlines()] == [s.strip() for s in b.splitlines()]
+          assert [len(s)-len(s.lstrip()) for s in b.splitlines()] == [0,2,3,4,3,2,2,0]
+          print('LAYOUT_TOKEN_LINES_IDENTICAL')
+          PY
+          cat cases/formatted.atto
+      - name: Verify Rust frontend public source
+        run: |
+          git init compiler
+          git -C compiler -c credential.helper= fetch --no-tags --depth=1 https://github.com/atto-lang/atto-source.rs.git 020df3042521cf61f3bef23c8bb49cc504fa5e6e
+          git -C compiler checkout --detach FETCH_HEAD
+          test "$(git -C compiler rev-parse HEAD)" = 020df3042521cf61f3bef23c8bb49cc504fa5e6e
+          test "$(git -C compiler rev-parse HEAD^{tree})" = ae7bc9a970670cad097a566aaa0b5ac621819429
+          test -z "$(git -C compiler status --porcelain)"
+          echo "PINNED atto-source.rs 020df3042521cf61f3bef23c8bb49cc504fa5e6e ae7bc9a970670cad097a566aaa0b5ac621819429"
+      - name: Compile both layouts and run genuine Wasm guests
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo build --manifest-path compiler/Cargo.toml --locked --offline --bin attoc
+          compiler/target/debug/attoc cases/original.atto -o cases/original.wasm
+          compiler/target/debug/attoc cases/formatted.atto -o cases/formatted.wasm
+          cmp cases/original.wasm cases/formatted.wasm
+          cd compiler
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFileSync} from 'node:fs';
+          import {createScopedTelemetry} from './runtime/scoped-telemetry.mjs';
+          for (const variant of ['original','formatted']) {
+            const telemetry = createScopedTelemetry();
+            const module = new WebAssembly.Module(readFileSync('../cases/'+variant+'.wasm'));
+            const guest = new WebAssembly.Instance(module,{atto:{...telemetry.imports,print_i64:()=>{},print_newline:()=>{}}});
+            telemetry.bindMemory(guest.exports.memory);
+            telemetry.setEnabled(true);
+            assert.equal(telemetry.invoke(guest.exports.main),43n);
+            const receipt=telemetry.drain();
+            assert.deepEqual(receipt.completed.map(s=>s.operation),['inner','outer']);
+            assert.equal(receipt.completed[0].parentId,receipt.completed[1].id);
+            assert.equal(receipt.active,0);
+            assert.equal(receipt.dropped,0);
+            console.log('RUST_WASM_LAYOUT_GUEST_PASS '+variant+' exit=43 lifo=2');
+          }
+          JS
+      - name: Source-owned scoped resource guest tests
+        working-directory: compiler
+        run: cargo test --locked --offline --test scoped_telemetry_guest --test v2_scoped_resources --test scoped_using_timeout_gate
+  llvm-native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Public source identity and formatter build
+        shell: bash
+        run: |
+          set -euo pipefail
+          export GIT_TERMINAL_PROMPT=0
+          git init formatter
+          git -C formatter -c credential.helper= fetch --no-tags --depth=1 https://github.com/atto-lang/atto-format.rs.git fc0c026c81ca4926d85de5582cbc0723534bb6f2
+          git -C formatter checkout --detach FETCH_HEAD
+          test "$(git -C formatter rev-parse HEAD)" = fc0c026c81ca4926d85de5582cbc0723534bb6f2
+          test "$(git -C formatter rev-parse HEAD^{tree})" = 0679c755a97cdca11e1f942da4dda5e5399a0a46
+          test -z "$(git -C formatter status --porcelain)"
+          echo "PINNED atto-format.rs fc0c026c81ca4926d85de5582cbc0723534bb6f2 0679c755a97cdca11e1f942da4dda5e5399a0a46"
+          cargo build --manifest-path formatter/cli/Cargo.toml --locked --offline --bin atto-format
+          mkdir -p cases
+          cat > cases/original.atto <<'ATTO'
+          pub fnc main() -> int {
+              using telemetry.span("outer") as outer {
+                  using telemetry.span("inner") as inner {
+                      return 43;
+                  }
+              }
+              return 1;
+          }
+          ATTO
+          formatter/cli/target/debug/atto-format --stdout cases/original.atto > cases/formatted.atto
+          formatter/cli/target/debug/atto-format --check cases/formatted.atto
+          python3 - <<'PY'
+          from pathlib import Path
+          a = Path('cases/original.atto').read_text()
+          b = Path('cases/formatted.atto').read_text()
+          assert a != b
+          assert [s.strip() for s in a.splitlines()] == [s.strip() for s in b.splitlines()]
+          assert [len(s)-len(s.lstrip()) for s in b.splitlines()] == [0,2,3,4,3,2,2,0]
+          print('LAYOUT_TOKEN_LINES_IDENTICAL')
+          PY
+          cat cases/formatted.atto
+      - name: Verify LLVM public source
+        run: |
+          git init compiler
+          git -C compiler -c credential.helper= fetch --no-tags --depth=1 https://github.com/atto-lang/atto-source.llvm.git f1660e3cebbfff547d947718930bfadc767f7c67
+          git -C compiler checkout --detach FETCH_HEAD
+          test "$(git -C compiler rev-parse HEAD)" = f1660e3cebbfff547d947718930bfadc767f7c67
+          test "$(git -C compiler rev-parse HEAD^{tree})" = 1b148aae83eb7bcdf0bc0c5de4d7e15d8514df69
+          test -z "$(git -C compiler status --porcelain)"
+          echo "PINNED atto-source.llvm f1660e3cebbfff547d947718930bfadc767f7c67 1b148aae83eb7bcdf0bc0c5de4d7e15d8514df69"
+      - name: Build native C++ compiler
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends llvm-dev clang cmake ninja-build
+          cmake -S compiler -B compiler/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DLLVM_DIR="$(llvm-config --cmakedir)"
+          cmake --build compiler/build --target oreslang-llvmc --parallel 2
+      - name: Compile original and formatted native guests
+        shell: bash
+        run: |
+          set -euo pipefail
+          for variant in original formatted; do
+            compiler/build/oreslang-llvmc "cases/$variant.atto" > "cases/$variant.ll"
+            grep -q 'ores_native_telemetry_span_begin' "cases/$variant.ll"
+            grep -q 'ores_native_telemetry_span_end' "cases/$variant.ll"
+            for opt in 0 2; do
+              clang -O"$opt" -Icompiler/src/main/cpp -x ir "cases/$variant.ll" -x c compiler/src/main/cpp/oreslang/runtime/NativeTelemetrySpan.c -o "cases/$variant-O$opt"
+              status=0
+              "cases/$variant-O$opt" || status=$?
+              test "$status" -eq 43
+              echo "LLVM_LAYOUT_GUEST_PASS $variant O$opt exit=43"
+            done
+          done
+      - name: Source-owned native telemetry guest cleanup
+        run: bash compiler/tests/native_telemetry_using_aot.sh "$PWD/compiler/build/oreslang-llvmc" "$(command -v clang)" "$PWD/compiler"
+  java-jvm:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Public source identity and formatter build
+        shell: bash
+        run: |
+          set -euo pipefail
+          export GIT_TERMINAL_PROMPT=0
+          git init formatter
+          git -C formatter -c credential.helper= fetch --no-tags --depth=1 https://github.com/atto-lang/atto-format.rs.git fc0c026c81ca4926d85de5582cbc0723534bb6f2
+          git -C formatter checkout --detach FETCH_HEAD
+          test "$(git -C formatter rev-parse HEAD)" = fc0c026c81ca4926d85de5582cbc0723534bb6f2
+          test "$(git -C formatter rev-parse HEAD^{tree})" = 0679c755a97cdca11e1f942da4dda5e5399a0a46
+          test -z "$(git -C formatter status --porcelain)"
+          echo "PINNED atto-format.rs fc0c026c81ca4926d85de5582cbc0723534bb6f2 0679c755a97cdca11e1f942da4dda5e5399a0a46"
+          cargo build --manifest-path formatter/cli/Cargo.toml --locked --offline --bin atto-format
+          mkdir -p cases
+          cat > cases/original.atto <<'ATTO'
+          pub fnc main() -> int {
+              using telemetry.span("outer") as outer {
+                  using telemetry.span("inner") as inner {
+                      return 43;
+                  }
+              }
+              return 1;
+          }
+          ATTO
+          formatter/cli/target/debug/atto-format --stdout cases/original.atto > cases/formatted.atto
+          formatter/cli/target/debug/atto-format --check cases/formatted.atto
+          python3 - <<'PY'
+          from pathlib import Path
+          a = Path('cases/original.atto').read_text()
+          b = Path('cases/formatted.atto').read_text()
+          assert a != b
+          assert [s.strip() for s in a.splitlines()] == [s.strip() for s in b.splitlines()]
+          assert [len(s)-len(s.lstrip()) for s in b.splitlines()] == [0,2,3,4,3,2,2,0]
+          print('LAYOUT_TOKEN_LINES_IDENTICAL')
+          PY
+          cat cases/formatted.atto
+      - name: Verify Java public source
+        run: |
+          git init compiler
+          git -C compiler -c credential.helper= fetch --no-tags --depth=1 https://github.com/atto-lang/atto-source.java.git b2052b882dc551573cef723aa51adb6fad7e9e0d
+          git -C compiler checkout --detach FETCH_HEAD
+          test "$(git -C compiler rev-parse HEAD)" = b2052b882dc551573cef723aa51adb6fad7e9e0d
+          test "$(git -C compiler rev-parse HEAD^{tree})" = 10a17fa766f4f35f1ea6a6be1f10239f2b61b8d9
+          test -z "$(git -C compiler status --porcelain)"
+          echo "PINNED atto-source.java b2052b882dc551573cef723aa51adb6fad7e9e0d 10a17fa766f4f35f1ea6a6be1f10239f2b61b8d9"
+      - uses: graalvm/setup-graalvm@27b360dbb857524eaf0b4c4cef364d38e5b4f173
+        with:
+          version: '25.3'
+          java-version: '25'
+          distribution: 'graalvm'
+      - name: Build Java compiler and source-owned scoped guest tests
+        working-directory: compiler
+        run: |
+          java --version
+          mvn -B -ntp -Dtest=TelemetryUsingSpanLanguageTest,TelemetryUsingStdApiGuestTest -DfailIfNoTests=true test dependency:build-classpath -Dmdep.outputFile=target/using-layout-classpath
+      - name: Execute both layouts on actual JVM compiler
+        working-directory: compiler
+        run: |
+          set -euo pipefail
+          cp="$PWD/target/classes:$(cat target/using-layout-classpath)"
+          for variant in original formatted; do
+            status=0
+            java --enable-native-access=ALL-UNNAMED -Dpolyglot.engine.WarnInterpreterOnly=false -cp "$cp" dev.oreslang.launcher.OresMain "../cases/$variant.atto" || status=$?
+            test "$status" -eq 43
+            echo "JAVA_LAYOUT_GUEST_PASS $variant exit=43"
+          done
