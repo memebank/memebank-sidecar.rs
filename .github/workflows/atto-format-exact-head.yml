@@ -20,14 +20,21 @@ jobs:
           set -euo pipefail
           git init source
           cd source
-          GIT_TERMINAL_PROMPT=0 git -c credential.helper= fetch --no-tags --depth=1 https://github.com/atto-lang/atto-format.rs.git 0e9fcc21899e326cfd6517306c7033e3d96c9749
+          GIT_TERMINAL_PROMPT=0 git -c credential.helper= fetch --no-tags --depth=1 https://github.com/atto-lang/atto-format.rs.git 462159190414508e562477fc9a73a34ee4b89867
           git checkout --detach FETCH_HEAD
-          test "$(git rev-parse HEAD)" = 0e9fcc21899e326cfd6517306c7033e3d96c9749
-          test "$(git rev-parse HEAD^{tree})" = 507513567c221a23c42a8d493465063a96456ba5
+          test "$(git rev-parse HEAD)" = 462159190414508e562477fc9a73a34ee4b89867
+          test "$(git rev-parse HEAD^{tree})" = 0679c755a97cdca11e1f942da4dda5e5399a0a46
           test "$(git hash-object tests/fixtures/using-stdio-select-demo.atto)" = 9088591be1748fbf2be4b021578b7e6a04faf997
       - name: One-space using regression and real CLI
         working-directory: source
         run: cargo test --locked --offline --test using_indentation -- --nocapture
+      - name: Formal weighted indentation proof
+        working-directory: source
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends z3
+          z3 --version
+          python3 formal/check-using-indentation.py
       - name: Full Rust regression suite
         working-directory: source
         run: cargo test --locked --offline --all-targets
