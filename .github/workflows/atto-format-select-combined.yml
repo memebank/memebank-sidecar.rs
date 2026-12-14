@@ -1,0 +1,55 @@
+name: Exact public formatter integration qualification
+on:
+  push:
+    branches: [ci/atto-format-select-50-51-20261213]
+permissions:
+  contents: read
+jobs:
+  select50:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Fetch and verify exact public source
+        run: |
+          git init source
+          GIT_TERMINAL_PROMPT=0 git -C source -c credential.helper= fetch --no-tags --depth=1 https://github.com/atto-lang/atto-format.rs.git 51df64ccd72106cdefcc9f7dd15cd8c106830555
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = 51df64ccd72106cdefcc9f7dd15cd8c106830555
+          test "$(git -C source rev-parse HEAD^{tree})" = 058cca99e3826454f0798e5b63fec988169c73a6
+          echo "EXACT_HEAD=51df64ccd72106cdefcc9f7dd15cd8c106830555 TREE=058cca99e3826454f0798e5b63fec988169c73a6"
+      - name: Run all Rust tests
+        working-directory: source
+        run: cargo test --locked --offline --all-targets
+      - name: Run JS tests
+        working-directory: source
+        run: node --test tests/*.test.mjs
+      - name: Recheck SMT proof
+        working-directory: source
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends z3
+          python3 formal/check-using-indentation.py
+  select51:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Fetch and verify exact public source
+        run: |
+          git init source
+          GIT_TERMINAL_PROMPT=0 git -C source -c credential.helper= fetch --no-tags --depth=1 https://github.com/atto-lang/atto-format.rs.git 82cec1d802959db70515d64e6cf65f8ac3c1bb37
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = 82cec1d802959db70515d64e6cf65f8ac3c1bb37
+          test "$(git -C source rev-parse HEAD^{tree})" = dd6a1edb7e38d23022705ab46d6e805a74cfe2f4
+          echo "EXACT_HEAD=82cec1d802959db70515d64e6cf65f8ac3c1bb37 TREE=dd6a1edb7e38d23022705ab46d6e805a74cfe2f4"
+      - name: Run all Rust tests
+        working-directory: source
+        run: cargo test --locked --offline --all-targets
+      - name: Run JS tests
+        working-directory: source
+        run: node --test tests/*.test.mjs
+      - name: Recheck SMT proof
+        working-directory: source
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends z3
+          python3 formal/check-using-indentation.py
