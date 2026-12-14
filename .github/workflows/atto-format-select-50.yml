@@ -1,0 +1,29 @@
+name: Reconciled select projection exact-head regression
+on:
+  push:
+    branches: [ci/atto-format-50-reconciled-3080d9b]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Verify runner
+        run: cargo --version
+      - name: Fetch public source without credentials
+        run: |
+          git init source
+          GIT_TERMINAL_PROMPT=0 git -C source -c credential.helper= fetch --no-tags --depth=1 https://github.com/atto-lang/atto-format.rs.git 3080d9bcfcef491e334c50504b85ed5311d95f88
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = 3080d9bcfcef491e334c50504b85ed5311d95f88
+          test "$(git -C source rev-parse HEAD^{tree})" = ec119e377fe021a589db9dd15ff5ff9f46802954
+      - name: Execute original donor and new parser regressions
+        working-directory: source
+        run: cargo test --locked --offline --test arrow_record_select -- --nocapture
+      - name: Full Rust regressions
+        working-directory: source
+        run: cargo test --locked --offline --all-targets
+      - name: JS lexical regressions
+        working-directory: source
+        run: node --test tests/*.test.mjs
