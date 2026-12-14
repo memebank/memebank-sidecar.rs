@@ -1,0 +1,43 @@
+name: Public Atto formatter exact-head verification
+on:
+  push:
+    branches: [ci/atto-format-128-e31960c-public-check]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Prove runner admission without source
+        run: |
+          rustc --version
+          cargo --version
+          git --version
+      - name: Fetch published source anonymously and verify exact commit and tree
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init source
+          cd source
+          GIT_TERMINAL_PROMPT=0 git -c credential.helper= fetch --no-tags --depth=1 https://github.com/atto-lang/atto-format.rs.git e31960c59b153a78399b6bdadd5e6e9a70b966d4
+          git checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = e31960c59b153a78399b6bdadd5e6e9a70b966d4
+          test "$(git rev-parse HEAD^{tree})" = 61941a11d054604f10acf9bb23d994c682c0acb0
+          test "$(git hash-object tests/fixtures/using-stdio-select-demo.atto)" = 9088591be1748fbf2be4b021578b7e6a04faf997
+      - name: One-space using regression and real CLI
+        working-directory: source
+        run: cargo test --locked --offline --test using_indentation -- --nocapture
+      - name: Full Rust regression suite
+        working-directory: source
+        run: cargo test --locked --offline --all-targets
+      - name: Standalone Atto formatter CLI
+        working-directory: source
+        run: |
+          cargo build --manifest-path cli/Cargo.toml --locked --offline
+          cli/target/debug/atto-format --stdout tests/fixtures/using-stdio-select-demo.atto > /tmp/formatted.atto
+          cat /tmp/formatted.atto
+          cli/target/debug/atto-format --check /tmp/formatted.atto
+      - name: JavaScript lexical regression suite
+        working-directory: source
+        run: node --test tests/*.test.mjs
