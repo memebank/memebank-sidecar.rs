@@ -1,0 +1,38 @@
+name: Reconciled formatter 51 current-main verification
+on:
+  push:
+    branches: [ci/atto-format-51-final-4f30cf1]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Verify exact public source
+        run: |
+          git init source
+          GIT_TERMINAL_PROMPT=0 git -C source -c credential.helper= fetch --depth=1 https://github.com/atto-lang/atto-format.rs.git 4f30cf1634f494f24d65fbd92af0015b7a099598
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = 4f30cf1634f494f24d65fbd92af0015b7a099598
+          test "$(git -C source rev-parse HEAD^{tree})" = ddf1ad783b09e75c8d8c396ca3b08e1a264dd7e7
+      - name: Full Rust and JS regression
+        working-directory: source
+        run: |
+          cargo test --locked --offline --all-targets
+          node --test tests/*.test.mjs
+      - name: SMT obligations
+        working-directory: source
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends z3
+          python3 formal/check-using-indentation.py
+      - name: Actual compiled scalar differential
+        working-directory: source
+        run: |
+          git init ../js
+          GIT_TERMINAL_PROMPT=0 git -C ../js -c credential.helper= fetch --depth=1 https://github.com/atto-lang/atto-source.js.git ae08a800adb3ccd82971343cfbe2e8f5134a5f61
+          git -C ../js checkout --detach FETCH_HEAD
+          test "$(git -C ../js rev-parse HEAD)" = ae08a800adb3ccd82971343cfbe2e8f5134a5f61
+          cargo build --manifest-path cli/Cargo.toml --locked --offline --bin atto-format
+          node scripts/check-compiled-scalar-format-equivalence.mjs cli/target/debug/atto-format ../js
