@@ -12,10 +12,10 @@ jobs:
       - name: Fetch and verify exact public conformance tree
         run: |
           git init source
-          GIT_TERMINAL_PROMPT=0 git -C source -c credential.helper= fetch --depth=1 https://github.com/atto-lang/atto-platform-conformance.git 66c7ff937428334f9977e6c45f056cfa2ff2efc9
+          GIT_TERMINAL_PROMPT=0 git -C source -c credential.helper= fetch --depth=1 https://github.com/atto-lang/atto-platform-conformance.git 5dcf15ac061cb91d178f26ac1f18d0498150b682
           git -C source checkout --detach FETCH_HEAD
-          test "$(git -C source rev-parse HEAD)" = 66c7ff937428334f9977e6c45f056cfa2ff2efc9
-          test "$(git -C source rev-parse HEAD^{tree})" = 87b9cff82182146912a7952f1db21219eef0dea7
+          test "$(git -C source rev-parse HEAD)" = 5dcf15ac061cb91d178f26ac1f18d0498150b682
+          test "$(git -C source rev-parse HEAD^{tree})" = 324efbdf96975921cdb6f542265d8c7108ecfd6e
       - name: Execute inductive safety obligations and negative witnesses
         working-directory: source
         run: |
