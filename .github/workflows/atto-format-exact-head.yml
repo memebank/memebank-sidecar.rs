@@ -20,10 +20,10 @@ jobs:
           set -euo pipefail
           git init source
           cd source
-          GIT_TERMINAL_PROMPT=0 git -c credential.helper= fetch --no-tags --depth=1 https://github.com/atto-lang/atto-format.rs.git e31960c59b153a78399b6bdadd5e6e9a70b966d4
+          GIT_TERMINAL_PROMPT=0 git -c credential.helper= fetch --no-tags --depth=1 https://github.com/atto-lang/atto-format.rs.git 0e9fcc21899e326cfd6517306c7033e3d96c9749
           git checkout --detach FETCH_HEAD
-          test "$(git rev-parse HEAD)" = e31960c59b153a78399b6bdadd5e6e9a70b966d4
-          test "$(git rev-parse HEAD^{tree})" = 61941a11d054604f10acf9bb23d994c682c0acb0
+          test "$(git rev-parse HEAD)" = 0e9fcc21899e326cfd6517306c7033e3d96c9749
+          test "$(git rev-parse HEAD^{tree})" = 507513567c221a23c42a8d493465063a96456ba5
           test "$(git hash-object tests/fixtures/using-stdio-select-demo.atto)" = 9088591be1748fbf2be4b021578b7e6a04faf997
       - name: One-space using regression and real CLI
         working-directory: source
