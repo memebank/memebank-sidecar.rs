@@ -1,0 +1,38 @@
+name: Rust inline receive mtd exact public compiler
+on:
+  push:
+    branches: [ci/atto-rust-2105-inline-receive]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Verify exact public source
+        run: |
+          git init compiler
+          GIT_TERMINAL_PROMPT=0 git -C compiler -c credential.helper= fetch --depth=1 https://github.com/atto-lang/atto-source.rs.git 930b55d6beabc6c674e36831b01478592b1d4912
+          git -C compiler checkout --detach FETCH_HEAD
+          test "$(git -C compiler rev-parse HEAD)" = 930b55d6beabc6c674e36831b01478592b1d4912
+          test "$(git -C compiler rev-parse HEAD^{tree})" = 91f902eab81d8b1c2c6a027fc0d801bd22b0169c
+      - name: Focused real compiler regression
+        working-directory: compiler
+        run: cargo test --locked --offline --test actor_implements_mtd_runtime --test receiver_constructors_state --test actor_memory_contract
+      - name: Build actual CLI and execute both compiled guests
+        working-directory: compiler
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo build --locked --offline --bin attoc
+          cat > /tmp/bare.atto <<'ATTO'
+          define actor Worker as
+            receive(ActorMail<int> mail): void { stdio.println(mail.value); }
+          end
+          pub fnc main(): int { val worker = spawn Worker(); worker.send(42); return 0; }
+          ATTO
+          sed 's/receive(ActorMail/mtd receive(ActorMail/' /tmp/bare.atto > /tmp/marked.atto
+          target/debug/attoc /tmp/bare.atto -o /tmp/bare.wasm
+          target/debug/attoc /tmp/marked.atto -o /tmp/marked.wasm
+          cmp /tmp/bare.wasm /tmp/marked.wasm
+          echo IDENTICAL_GUEST_ARTIFACTS
