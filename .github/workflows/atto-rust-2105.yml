@@ -12,10 +12,10 @@ jobs:
       - name: Verify exact public source
         run: |
           git init compiler
-          GIT_TERMINAL_PROMPT=0 git -C compiler -c credential.helper= fetch --depth=1 https://github.com/atto-lang/atto-source.rs.git 55e8fd3c847adb4a849f60663561cafdbdea2aff
+          GIT_TERMINAL_PROMPT=0 git -C compiler -c credential.helper= fetch --depth=1 https://github.com/atto-lang/atto-source.rs.git fe6f6d651cbab77f570f40d38d7796fd8fb44f51
           git -C compiler checkout --detach FETCH_HEAD
-          test "$(git -C compiler rev-parse HEAD)" = 55e8fd3c847adb4a849f60663561cafdbdea2aff
-          test "$(git -C compiler rev-parse HEAD^{tree})" = 7d9bfd3b89cf96a9ce614940f586d355412551b8
+          test "$(git -C compiler rev-parse HEAD)" = fe6f6d651cbab77f570f40d38d7796fd8fb44f51
+          test "$(git -C compiler rev-parse HEAD^{tree})" = 1745550f91241c9d25f30b36c1348b758d8ed7a1
       - name: Focused real compiler regression
         working-directory: compiler
         run: cargo test --locked --offline --test actor_implements_mtd_runtime --test receiver_constructors_state --test actor_memory_contract
@@ -39,3 +39,6 @@ jobs:
       - name: Execute actual guests and source mutation
         working-directory: compiler
         run: ATTOC="$PWD/target/debug/attoc" node --test tests/inline-receive-mtd-guest.test.mjs
+      - name: Current-main restored compiler targets
+        working-directory: compiler
+        run: cargo test --locked --offline --test typed_scalar_frame_events
